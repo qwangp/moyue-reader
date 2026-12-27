@@ -85,6 +85,50 @@ async function swipe(page, fromRatio, toRatio) {
   await sleep(page, 560);
 }
 
+async function dragHorizontal(page, fromRatio, toRatio, steps = 4) {
+  const box = await page.locator('.reader-viewport').boundingBox();
+  const y = box.y + box.height * 0.5;
+  await page.mouse.move(box.x + box.width * fromRatio, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * toRatio, y, { steps });
+  await page.mouse.up();
+}
+
+async function swipeVertical(page, fromRatio, toRatio) {
+  const box = await page.locator('.reader-viewport').boundingBox();
+  const x = box.x + box.width * 0.5;
+  await page.mouse.move(x, box.y + box.height * fromRatio);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + box.height * toRatio, { steps: 9 });
+  await page.mouse.up();
+}
+
+async function fxMid(page) {
+  return page.evaluate(() => {
+    const layer = document.querySelector('.turn-layer');
+    const sheet = layer?.querySelector('.turn-sheet');
+    const ownAnimations = sheet?.getAnimations ? sheet.getAnimations().filter((a) => a.playState === 'running').length : 0;
+    return {
+      active: Boolean(layer?.classList.contains('is-active')),
+      sheets: layer?.querySelectorAll('.turn-sheet').length || 0,
+      running: ownAnimations,
+      sheetInline: sheet?.style.transform || sheet?.style.opacity || '',
+      pagesTransform: document.querySelector('.reader-pages')?.style.transform || '',
+      layerChildren: layer?.children.length || 0,
+    };
+  });
+}
+
+async function chooseEffect(page, effect) {
+  await openSheet(page, 'settings');
+  await page.click(`.fx-option[data-value="${effect}"]`);
+  await sleep(page, 360);
+  const active = await page.locator('.fx-option.is-active').getAttribute('data-value');
+  await closeSheet(page);
+  await sleep(page, 120);
+  return active;
+}
+
 async function ensureChrome(page) {
   const hidden = await page.locator('#reader').evaluate((el) => el.classList.contains('chrome-hidden'));
   if (hidden) {
@@ -662,6 +706,286 @@ try {
   await ctxD.close();
 } catch (error) {
   check('套件 C 执行未抛异常', false, error.stack || error.message);
+  console.error(error);
+}
+
+/* ============================== 套件 D：翻页特效与翻页动作 ============================== */
+try {
+  section('D1 · 设置面板：翻页效果与翻页动作选项');
+  const ctxFx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN' });
+  const page = await ctxFx.newPage();
+  watch(page, 'Fx');
+  await page.goto(BASE, { waitUntil: 'load' });
+  await waitHome(page, 1);
+  await page.click('.continue-card');
+  await page.waitForSelector('#reader.is-open', { timeout: 5000 });
+  await sleep(page, 700);
+  await openSheet(page, 'settings');
+  const fxNames = (await page.locator('.fx-option').allInnerTexts()).map((t) => t.trim());
+  check('设置面板提供 5 种翻页效果与 2 个翻页动作开关', fxNames.join('/') === '平移/仿真翻页/覆盖/淡入淡出/无动画' && (await page.locator('.toggle-row').count()) === 2, fxNames.join('/'));
+  check('默认选中“平移”，上下滑动与滚轮翻页默认开启', (await page.locator('.fx-option.is-active').getAttribute('data-value')) === 'slide' && (await page.locator('[data-sheet-action="toggle-vertical-swipe"]').getAttribute('aria-checked')) === 'true' && (await page.locator('[data-sheet-action="toggle-wheel-turn"]').getAttribute('aria-checked')) === 'true');
+  await page.locator('.settings-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await sleep(page, 300);
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-26-pagefx-settings.png') });
+  await closeSheet(page);
+  await sleep(page, 200);
+
+  section('D2 · 仿真翻页（3D 纸页翻转）');
+  check('选择“仿真翻页”后选项高亮并写入设置', (await chooseEffect(page, 'flip')) === 'flip' && (await page.evaluate(() => JSON.parse(localStorage.getItem('moyue:settings') || '{}').pageEffect)) === 'flip');
+  let before = await readerState(page);
+  const flipStartPage = before.page;
+  await tapZone(page, 0.86);
+  await sleep(page, 130);
+  let mid = await fxMid(page);
+  check('仿真翻页（前进）：动画中生成旋转纸页并正在播放', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-27-flip-next-mid.png') });
+  await sleep(page, 720);
+  let after = await readerState(page);
+  let fxNow = await fxMid(page);
+  check('仿真翻页（前进）：落到下一页并清理翻页层', after.page === flipStartPage + 1 && !fxNow.active && fxNow.sheets === 0, JSON.stringify({ page: after.page, fxNow }));
+  await tapZone(page, 0.14);
+  await sleep(page, 130);
+  mid = await fxMid(page);
+  check('仿真翻页（后退）：上一页从左侧翻回（动画层激活）', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-28-flip-prev-mid.png') });
+  await sleep(page, 720);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('仿真翻页（后退）：回到上一页并清理翻页层', after.page === flipStartPage && !fxNow.active, JSON.stringify({ page: after.page, fxNow }));
+
+  section('D3 · 覆盖翻页');
+  check('选择“覆盖”生效', (await chooseEffect(page, 'cover')) === 'cover');
+  before = await readerState(page);
+  const coverStartPage = before.page;
+  await tapZone(page, 0.86);
+  await sleep(page, 120);
+  mid = await fxMid(page);
+  check('覆盖（前进）：新页作为覆盖层滑入', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-29-cover-next-mid.png') });
+  await sleep(page, 560);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('覆盖（前进）：落页正确且无残留动画层', after.page === coverStartPage + 1 && !fxNow.active && fxNow.layerChildren === 0, JSON.stringify({ page: after.page, fxNow }));
+  await tapZone(page, 0.14);
+  await sleep(page, 120);
+  mid = await fxMid(page);
+  check('覆盖（后退）：旧页向右滑走露出上一页（动画层激活）', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await sleep(page, 560);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('覆盖（后退）：回到上一页并清理翻页层', after.page === coverStartPage && !fxNow.active && fxNow.layerChildren === 0, JSON.stringify({ page: after.page, fxNow }));
+
+  section('D4 · 淡入淡出');
+  check('选择“淡入淡出”生效', (await chooseEffect(page, 'fade')) === 'fade');
+  before = await readerState(page);
+  const fadeStartPage = before.page;
+  await tapZone(page, 0.86);
+  await sleep(page, 120);
+  mid = await fxMid(page);
+  check('淡入淡出（前进）：旧页淡出、新页显露（动画层激活）', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-30-fade-next-mid.png') });
+  await sleep(page, 520);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('淡入淡出（前进）：落页正确并清理翻页层', after.page === fadeStartPage + 1 && !fxNow.active, JSON.stringify({ page: after.page, fxNow }));
+  await tapZone(page, 0.14);
+  await sleep(page, 120);
+  mid = await fxMid(page);
+  check('淡入淡出（后退）：上一页淡入覆盖（动画层激活）', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await sleep(page, 520);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('淡入淡出（后退）：回到上一页并清理翻页层', after.page === fadeStartPage && !fxNow.active, JSON.stringify({ page: after.page, fxNow }));
+
+  section('D5 · 无动画与平移');
+  check('选择“无动画”生效', (await chooseEffect(page, 'none')) === 'none');
+  before = await readerState(page);
+  const noneStartPage = before.page;
+  await tapZone(page, 0.86);
+  await sleep(page, 100);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('无动画：翻页立即完成，不产生动画层', after.page === noneStartPage + 1 && !fxNow.active && fxNow.layerChildren === 0, JSON.stringify({ page: after.page, fxNow }));
+  await tapZone(page, 0.14);
+  await sleep(page, 100);
+  check('无动画：点击左侧立即回上一页', (await readerState(page)).page === noneStartPage);
+  check('选择“平移”生效', (await chooseEffect(page, 'slide')) === 'slide');
+  before = await readerState(page);
+  const slideStartPage = before.page;
+  await tapZone(page, 0.86);
+  await sleep(page, 100);
+  const midSlide = await page.evaluate(() => {
+    const pages = document.querySelector('.reader-pages');
+    return { overlay: document.querySelector('.turn-layer')?.classList.contains('is-active') || false, transform: pages?.style.transform || '', transition: getComputedStyle(pages).transitionDuration };
+  });
+  await sleep(page, 420);
+  after = await readerState(page);
+  fxNow = await fxMid(page);
+  check('平移：使用横向长卷跟手滑动过渡，不创建覆盖层', !midSlide.overlay && /translate3d\(-/.test(midSlide.transform) && after.page === slideStartPage + 1 && !fxNow.active, JSON.stringify({ midSlide, page: after.page }));
+  await tapZone(page, 0.14);
+  await sleep(page, 450);
+  check('平移：向左滑回上一页', (await readerState(page)).page === slideStartPage);
+
+  section('D6 · 上下滑动翻页与开关');
+  before = await readerState(page);
+  const vStart = before.page;
+  await swipeVertical(page, 0.68, 0.28);
+  await sleep(page, 520);
+  after = await readerState(page);
+  check('向上滑动 → 翻到下一页', after.page === vStart + 1, `${vStart} -> ${after.page}`);
+  await swipeVertical(page, 0.28, 0.68);
+  await sleep(page, 520);
+  after = await readerState(page);
+  check('向下滑动 → 回到上一页', after.page === vStart, `${after.page}`);
+  await openSheet(page, 'settings');
+  await page.click('[data-sheet-action="toggle-vertical-swipe"]');
+  await sleep(page, 320);
+  const vOff = { checked: await page.locator('[data-sheet-action="toggle-vertical-swipe"]').getAttribute('aria-checked'), saved: await page.evaluate(() => JSON.parse(localStorage.getItem('moyue:settings') || '{}').verticalSwipe) };
+  await closeSheet(page);
+  await sleep(page, 150);
+  await swipeVertical(page, 0.68, 0.28);
+  await sleep(page, 460);
+  const blockedPage = (await readerState(page)).page;
+  check('关闭“上下滑动翻页”后上滑不翻页', vOff.checked === 'false' && vOff.saved === false && blockedPage === vStart, JSON.stringify({ vOff, blockedPage, vStart }));
+  await openSheet(page, 'settings');
+  await page.click('[data-sheet-action="toggle-vertical-swipe"]');
+  await sleep(page, 320);
+  check('再次点击开关可重新开启上下滑动', (await page.locator('[data-sheet-action="toggle-vertical-swipe"]').getAttribute('aria-checked')) === 'true');
+  await closeSheet(page);
+  await sleep(page, 150);
+  await swipeVertical(page, 0.68, 0.28);
+  await sleep(page, 500);
+  check('重新开启后上滑恢复翻页', (await readerState(page)).page === vStart + 1);
+  await swipeVertical(page, 0.28, 0.68);
+  await sleep(page, 500);
+
+  section('D7 · 滚轮 / 触控板翻页与开关');
+  let box = await page.locator('.reader-viewport').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  before = await readerState(page);
+  const wheelStart = before.page;
+  await page.mouse.wheel(0, 180);
+  await sleep(page, 520);
+  after = await readerState(page);
+  check('滚轮向下 → 翻到下一页', after.page === wheelStart + 1, `${wheelStart} -> ${after.page}`);
+  await page.mouse.wheel(0, -180);
+  await sleep(page, 520);
+  after = await readerState(page);
+  check('滚轮向上 → 回到上一页', after.page === wheelStart, `${after.page}`);
+  await openSheet(page, 'settings');
+  await page.click('[data-sheet-action="toggle-wheel-turn"]');
+  await sleep(page, 320);
+  const wOff = { checked: await page.locator('[data-sheet-action="toggle-wheel-turn"]').getAttribute('aria-checked'), saved: await page.evaluate(() => JSON.parse(localStorage.getItem('moyue:settings') || '{}').wheelTurn) };
+  await closeSheet(page);
+  await sleep(page, 150);
+  box = await page.locator('.reader-viewport').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.wheel(0, 180);
+  await sleep(page, 460);
+  check('关闭“滚轮翻页”后滚动不翻页', wOff.checked === 'false' && wOff.saved === false && (await readerState(page)).page === wheelStart, JSON.stringify({ wOff, page: (await readerState(page)).page, wheelStart }));
+  await openSheet(page, 'settings');
+  await page.click('[data-sheet-action="toggle-wheel-turn"]');
+  await sleep(page, 320);
+  check('再次点击开关可重新开启滚轮翻页', (await page.locator('[data-sheet-action="toggle-wheel-turn"]').getAttribute('aria-checked')) === 'true');
+  await closeSheet(page);
+  await sleep(page, 150);
+
+  section('D8 · 键盘翻页扩展');
+  before = await readerState(page);
+  const keyStart = before.page;
+  await page.keyboard.press('j');
+  await sleep(page, 440);
+  check('J 键 → 下一页', (await readerState(page)).page === keyStart + 1);
+  await page.keyboard.press('k');
+  await sleep(page, 440);
+  check('K 键 → 上一页', (await readerState(page)).page === keyStart);
+  await page.keyboard.press('ArrowDown');
+  await sleep(page, 440);
+  const downPage = (await readerState(page)).page;
+  await page.keyboard.press('ArrowUp');
+  await sleep(page, 440);
+  check('方向键 ↓ / ↑ 也能翻页', downPage === keyStart + 1 && (await readerState(page)).page === keyStart, JSON.stringify({ downPage }));
+  await page.keyboard.press('Space');
+  await sleep(page, 440);
+  const spacePage = (await readerState(page)).page;
+  await page.keyboard.press('Shift+Space');
+  await sleep(page, 440);
+  check('空格 → 下一页，Shift + 空格 → 上一页', spacePage === keyStart + 1 && (await readerState(page)).page === keyStart);
+
+  section('D9 · 非平移模式下用滑动翻页');
+  check('切回“仿真翻页”', (await chooseEffect(page, 'flip')) === 'flip');
+  before = await readerState(page);
+  const dragStart = before.page;
+  await dragHorizontal(page, 0.66, 0.48, 4);
+  await sleep(page, 140);
+  mid = await fxMid(page);
+  check('仿真翻页模式下向左滑动同样触发 3D 翻页动画', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await sleep(page, 720);
+  after = await readerState(page);
+  check('滑动触发仿真翻页后落到下一页', after.page === dragStart + 1 && !(await fxMid(page)).active, `${after.page}`);
+  await dragHorizontal(page, 0.34, 0.52, 4);
+  await sleep(page, 140);
+  mid = await fxMid(page);
+  check('仿真翻页模式下向右滑动触发反向翻页动画', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await sleep(page, 720);
+  check('向右滑动后回到上一页', (await readerState(page)).page === dragStart);
+
+  section('D10 · 跨章节翻页同样有特效');
+  await openSheet(page, 'toc');
+  await page.click('.toc-item[data-index="11"]');
+  await sleep(page, 820);
+  let st = await readerState(page);
+  check('跳到最后一章“鸣谢”', st.chapter.includes('鸣谢') && st.page === 1, `${st.chapter} ${st.page}/${st.total}`);
+  await page.keyboard.press('ArrowLeft');
+  await sleep(page, 160);
+  mid = await fxMid(page);
+  check('在章首页向前翻：上一章末页以 3D 翻回动画进入', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-31-flip-chapter-prev-mid.png') });
+  await sleep(page, 720);
+  st = await readerState(page);
+  fxNow = await fxMid(page);
+  check('跨章后退：落在第 10 章最后一页并清理翻页层', st.chapter.startsWith('第 10 章') && st.page === st.total && !fxNow.active, `${st.chapter} ${st.page}/${st.total} ${JSON.stringify(fxNow)}`);
+  await page.keyboard.press('ArrowRight');
+  await sleep(page, 160);
+  mid = await fxMid(page);
+  check('在章末页向后翻：当前页以 3D 翻走进入下一章', mid.active && mid.sheets === 1 && mid.running >= 1, JSON.stringify(mid));
+  await sleep(page, 740);
+  st = await readerState(page);
+  fxNow = await fxMid(page);
+  check('跨章前进：落在“鸣谢”第 1 页并清理翻页层', st.chapter.includes('鸣谢') && st.page === 1 && !fxNow.active, `${st.chapter} ${st.page}/${st.total} ${JSON.stringify(fxNow)}`);
+
+  section('D11 · 翻页设置持久化');
+  await openSheet(page, 'settings');
+  await page.click('[data-sheet-action="toggle-wheel-turn"]');
+  await sleep(page, 320);
+  const savedFx = await page.evaluate(() => JSON.parse(localStorage.getItem('moyue:settings') || '{}'));
+  await closeSheet(page);
+  check('翻页效果与动作开关写入设置', savedFx.pageEffect === 'flip' && savedFx.wheelTurn === false && savedFx.verticalSwipe === true, JSON.stringify({ pageEffect: savedFx.pageEffect, wheelTurn: savedFx.wheelTurn, verticalSwipe: savedFx.verticalSwipe }));
+  await page.reload({ waitUntil: 'load' });
+  await waitHome(page, 1);
+  await page.click('.continue-card');
+  await page.waitForSelector('#reader.is-open', { timeout: 5000 });
+  await sleep(page, 700);
+  await openSheet(page, 'settings');
+  const persisted = {
+    fx: await page.locator('.fx-option.is-active').getAttribute('data-value'),
+    wheel: await page.locator('[data-sheet-action="toggle-wheel-turn"]').getAttribute('aria-checked'),
+    vertical: await page.locator('[data-sheet-action="toggle-vertical-swipe"]').getAttribute('aria-checked'),
+  };
+  check('刷新后仍选中“仿真翻页”，滚轮关闭、上下滑动开启', persisted.fx === 'flip' && persisted.wheel === 'false' && persisted.vertical === 'true', JSON.stringify(persisted));
+  await closeSheet(page);
+  await sleep(page, 200);
+  before = await readerState(page);
+  const resumedFxPage = before.page;
+  await tapZone(page, 0.86);
+  await sleep(page, 140);
+  mid = await fxMid(page);
+  await sleep(page, 720);
+  after = await readerState(page);
+  check('刷新后翻页继续使用已保存的仿真翻页特效', mid.active && mid.sheets === 1 && mid.running >= 1 && after.page === Math.min(before.total, resumedFxPage + 1), JSON.stringify({ mid, pageBefore: resumedFxPage, pageAfter: after.page, total: before.total }));
+  await ctxFx.close();
+} catch (error) {
+  check('套件 D 执行未抛异常', false, error.stack || error.message);
   console.error(error);
 }
 

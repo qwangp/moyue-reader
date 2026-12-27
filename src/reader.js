@@ -4,6 +4,7 @@
  * - 目录、字号、字体、行距、四套主题，修改后按原位置重新分页
  * - 进度按章节字数折算为全书百分比并回调持久化
  * - 书签：按页添加/移除、目录与书签双标签面板、重排后按章节比例定位
+ * - 翻页：平移 / 仿真翻页 / 覆盖 / 淡入淡出 / 无动画；点击、滑动、滚轮、键盘多种动作
  */
 import { icon } from './icons.js';
 
@@ -19,12 +20,23 @@ export const LINE_HEIGHT_OPTIONS = [
   { id: 'normal', name: '标准', value: 1.85 },
   { id: 'loose', name: '宽松', value: 2.05 },
 ];
+export const PAGE_EFFECTS = [
+  { id: 'slide', name: '平移' },
+  { id: 'flip', name: '仿真翻页' },
+  { id: 'cover', name: '覆盖' },
+  { id: 'fade', name: '淡入淡出' },
+  { id: 'none', name: '无动画' },
+];
+export const PAGE_EFFECT_DURATION = { slide: 340, flip: 580, cover: 460, fade: 400, none: 0 };
 
 export const DEFAULT_READER_SETTINGS = {
   fontSize: 19,
   lineHeight: 1.85,
   theme: 'paper',
   font: 'serif',
+  pageEffect: 'slide',
+  verticalSwipe: true,
+  wheelTurn: true,
 };
 
 export function sanitizeReaderSettings(raw = {}) {
@@ -38,11 +50,15 @@ export function sanitizeReaderSettings(raw = {}) {
   const lineHeight = allowedLineHeights.includes(Number(raw.lineHeight))
     ? Number(raw.lineHeight)
     : DEFAULT_READER_SETTINGS.lineHeight;
+  const allowedEffects = PAGE_EFFECTS.map((effect) => effect.id);
   return {
     fontSize,
     lineHeight,
     theme: allowedThemes.includes(raw.theme) ? raw.theme : DEFAULT_READER_SETTINGS.theme,
     font: raw.font === 'sans' ? 'sans' : 'serif',
+    pageEffect: allowedEffects.includes(raw.pageEffect) ? raw.pageEffect : DEFAULT_READER_SETTINGS.pageEffect,
+    verticalSwipe: raw.verticalSwipe !== false,
+    wheelTurn: raw.wheelTurn !== false,
   };
 }
 
@@ -85,6 +101,10 @@ export class Reader {
     this.bookmarks = [];
     this.sheetTab = 'toc';
     this.bookmarkBumpTimer = null;
+    this.turning = false;
+    this.turnToken = 0;
+    this.turnFinishTimer = null;
+    this.wheelLockUntil = 0;
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onResize = this.onResize.bind(this);
     this.build();
@@ -99,6 +119,7 @@ export class Reader {
       <div class="reader-rail" aria-hidden="true"><i></i></div>
       <div class="reader-viewport" aria-label="正文阅读区">
         <div class="reader-pages"></div>
+        <div class="turn-layer" aria-hidden="true"></div>
       </div>
       <header class="reader-top">
         <button type="button" class="rd-icon-btn" data-reader-action="close" aria-label="返回书架">${icon('back', 24)}</button>
@@ -126,6 +147,7 @@ export class Reader {
     `;
     this.viewport = this.root.querySelector('.reader-viewport');
     this.pagesEl = this.root.querySelector('.reader-pages');
+    this.turnLayer = this.root.querySelector('.turn-layer');
     this.railFill = this.root.querySelector('.reader-rail i');
     this.bookNameEl = this.root.querySelector('.rd-book-name');
     this.chapterNameEl = this.root.querySelector('.rd-chapter-name');
@@ -165,6 +187,7 @@ export class Reader {
     this.viewport.addEventListener('pointermove', (event) => this.onPointerMove(event));
     this.viewport.addEventListener('pointerup', (event) => this.onPointerUp(event));
     this.viewport.addEventListener('pointercancel', (event) => this.onPointerCancel(event));
+    this.viewport.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
     this.viewport.addEventListener('contextmenu', (event) => event.preventDefault());
     this.viewport.addEventListener('dragstart', (event) => event.preventDefault());
 
@@ -192,6 +215,7 @@ export class Reader {
       : [];
     this.sortBookmarks();
     this.sheetTab = 'toc';
+    this.cancelTurn();
 
     let startChapter = 0;
     let startPage = 0;
@@ -238,6 +262,7 @@ export class Reader {
     const book = this.book;
     this.isOpen = false;
     this.bookOpenToken += 1;
+    this.cancelTurn();
     this.drag = null;
     this.pagesEl.classList.remove('is-dragging', 'no-anim', 'chapter-enter');
     this.root.classList.remove('is-open');
@@ -252,6 +277,7 @@ export class Reader {
       this.root.hidden = true;
       this.root.setAttribute('aria-hidden', 'true');
       this.pagesEl.innerHTML = '';
+      this.cleanupTurnLayer();
       this.book = null;
     }, 280);
   }
@@ -277,10 +303,10 @@ export class Reader {
     return { width, height, gap, stride: width + gap };
   }
 
-  measureCurrentChapter() {
-    this.metrics = this.measureLayout();
+  /** 给一个多栏正文容器套用与当前阅读区完全一致的版式参数 */
+  applyPageBox(el) {
     const { width, height, gap } = this.metrics;
-    const style = this.pagesEl.style;
+    const style = el.style;
     style.width = `${width}px`;
     style.height = `${height}px`;
     style.columnWidth = `${width}px`;
@@ -289,10 +315,20 @@ export class Reader {
     style.webkitColumnGap = `${gap}px`;
     style.fontSize = `${this.settings.fontSize}px`;
     style.lineHeight = String(this.settings.lineHeight);
+  }
+
+  totalPagesOf(el) {
+    const { gap } = this.metrics;
+    const scrollWidth = el.scrollWidth;
+    return Math.max(1, Math.round((scrollWidth + gap) / (this.metrics.width + gap)));
+  }
+
+  measureCurrentChapter() {
+    this.metrics = this.measureLayout();
+    this.applyPageBox(this.pagesEl);
     // 强制同步布局后读取列数
-    const scrollWidth = this.pagesEl.scrollWidth;
-    this.pageTotal = Math.max(1, Math.round((scrollWidth + gap) / this.metrics.stride));
-    this.lastLayoutKey = `${width}x${height}`;
+    this.pageTotal = this.totalPagesOf(this.pagesEl);
+    this.lastLayoutKey = `${this.metrics.width}x${this.metrics.height}`;
   }
 
   async renderChapter(chapterIndex, pageIndex = 0, options = {}) {
@@ -465,6 +501,7 @@ export class Reader {
     if (!bookmark) return;
     const chapterIndex = clamp(Number(bookmark.chapterIndex) || 0, 0, this.book.chapters.length - 1);
     this.closeSheet(true);
+    this.cancelTurn();
     this.renderChapter(chapterIndex, 0, { fade: true, emit: true, ratio: Number(bookmark.ratio) || 0 });
     this.showChrome();
     this.scheduleChromeHide(3200);
@@ -504,43 +541,257 @@ export class Reader {
     this.callbacks.onProgress?.(record, this.book);
   }
 
-  setPage(index, options = {}) {
-    if (!this.book) return;
-    const next = clamp(index, 0, this.pageTotal - 1);
-    if (next === this.pageIndex) return;
-    this.pageIndex = next;
-    this.applyTransform(true);
+  /* ------------------------------ 翻页特效引擎 ------------------------------ */
+
+  prefersReducedMotion() {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** 取消正在进行的翻页动画（关闭阅读器、跳章、重排时调用） */
+  cancelTurn() {
+    this.turnToken = (this.turnToken || 0) + 1;
+    clearTimeout(this.turnFinishTimer);
+    this.turnFinishTimer = null;
+    this.turning = false;
+    this.cleanupTurnLayer();
+  }
+
+  cleanupTurnLayer() {
+    if (!this.turnLayer) return;
+    this.turnLayer.classList.remove('is-active');
+    this.turnLayer.innerHTML = '';
+    this.turnLayer.removeAttribute('style');
+  }
+
+  prepareTurnLayer() {
+    if (!this.turnLayer) return;
+    const style = getComputedStyle(this.viewport);
+    this.turnLayer.innerHTML = '';
+    this.turnLayer.style.left = `${parseFloat(style.paddingLeft) || 0}px`;
+    this.turnLayer.style.top = `${parseFloat(style.paddingTop) || 0}px`;
+    this.turnLayer.style.width = `${this.metrics.width}px`;
+    this.turnLayer.style.height = `${this.metrics.height}px`;
+    this.turnLayer.classList.add('is-active');
+  }
+
+  /** 为任意章节 / 页码生成一张独立的翻页快照（多栏排版与正文完全一致） */
+  createTurnSheet(chapterIndex, page, shade = 'none') {
+    if (!this.turnLayer) return null;
+    const index = clamp(Number(chapterIndex) || 0, 0, this.book.chapters.length - 1);
+    const chapter = this.book.chapters[index];
+    const sheet = document.createElement('div');
+    sheet.className = 'turn-sheet';
+    const snapshot = document.createElement('div');
+    snapshot.className = 'reader-pages turn-pages';
+    snapshot.innerHTML = chapter.html;
+    this.applyPageBox(snapshot);
+    sheet.appendChild(snapshot);
+    this.turnLayer.appendChild(sheet);
+    const total = this.totalPagesOf(snapshot);
+    const resolved = page === 'last' ? total - 1 : clamp(Number(page) || 0, 0, total - 1);
+    snapshot.style.transform = `translate3d(${-resolved * this.metrics.stride}px, 0, 0)`;
+    if (shade !== 'none') {
+      const shadeEl = document.createElement('span');
+      shadeEl.className = `turn-shade turn-shade--${shade}`;
+      sheet.appendChild(shadeEl);
+    }
+    return { sheet, snapshot, total, page: resolved };
+  }
+
+  /** 静默把底层正文切到目标页（不广播进度、不隐藏上下栏，供动画底层使用） */
+  showBaseTarget(target) {
+    if (target.chapterIndex !== this.chapterIndex) {
+      this.renderChapter(target.chapterIndex, target.last ? Number.MAX_SAFE_INTEGER : target.pageIndex, {
+        fade: false,
+        emit: false,
+        keepChrome: true,
+      });
+    } else {
+      this.pageIndex = clamp(Number(target.pageIndex) || 0, 0, this.pageTotal - 1);
+      this.applyTransform(false);
+    }
+  }
+
+  finishTurnVisual() {
+    this.cleanupTurnLayer();
     this.updateChrome();
     this.emitProgress(false);
-    if (!options.keepChrome) this.hideChrome();
+    this.turning = false;
+    this.hideChrome();
+  }
+
+  /**
+   * 执行一次翻页。五种特效统一走这里，章节内翻页与跨章翻页都有完整过渡：
+   * - slide：章节内滑动长卷；跨章时新章节页从翻页方向滑入
+   * - flip：当前页绕左侧书脊 3D 翻走（前进）/ 上一页从左侧翻回（后退）
+   * - cover：新页从右侧覆盖旧页（前进）/ 旧页向右滑走露出上一页（后退）
+   * - fade：旧页淡出 / 新页淡入
+   * - none：直接切换
+   */
+  runPageTurn(from, target, direction) {
+    if (!this.book) return false;
+    if (this.turning) return false;
+    const effect = this.prefersReducedMotion() ? 'none' : this.settings.pageEffect;
+    const chapterChanged = target.chapterIndex !== from.chapterIndex;
+    const forward = direction === 'next';
+    this.finished = false;
+    this.hideChrome();
+
+    if (effect === 'none') {
+      this.showBaseTarget(target);
+      this.updateChrome();
+      this.emitProgress(false);
+      return true;
+    }
+
+    if (effect === 'slide' && !chapterChanged) {
+      this.turning = true;
+      const token = ++this.turnToken;
+      this.pageIndex = clamp(target.pageIndex, 0, this.pageTotal - 1);
+      this.applyTransform(true);
+      this.updateChrome();
+      this.emitProgress(false);
+      clearTimeout(this.turnFinishTimer);
+      this.turnFinishTimer = window.setTimeout(() => {
+        if (token !== this.turnToken || !this.isOpen) return;
+        this.turning = false;
+      }, PAGE_EFFECT_DURATION.slide);
+      return true;
+    }
+
+    this.turning = true;
+    const token = ++this.turnToken;
+    this.prepareTurnLayer();
+    const duration = PAGE_EFFECT_DURATION[effect] || 340;
+    // incoming=true：把目标页作为翻页层盖进来；false：把当前页作为翻页层送出去
+    let incoming;
+    if (effect === 'cover') incoming = forward;
+    else if (effect === 'slide') incoming = true; // 仅跨章边界会走到这里
+    else if (effect === 'flip' || effect === 'fade') incoming = !forward;
+    else incoming = false;
+
+    let sheetInfo;
+    if (incoming) {
+      const shade = effect === 'cover' || effect === 'slide' ? 'edge' : effect === 'flip' ? 'flip' : 'none';
+      sheetInfo = this.createTurnSheet(target.chapterIndex, target.last ? 'last' : target.pageIndex, shade);
+    } else {
+      const shade = effect === 'flip' ? 'flip' : effect === 'cover' ? 'edge' : 'none';
+      sheetInfo = this.createTurnSheet(from.chapterIndex, from.pageIndex, shade);
+      // 当前页已复制到翻页层，底层直接换成目标页，翻走 / 淡出时露出新内容
+      this.showBaseTarget(target);
+    }
+    if (!sheetInfo) {
+      this.finishTurnVisual();
+      return true;
+    }
+
+    const { sheet } = sheetInfo;
+    const shadeEl = sheet.querySelector('.turn-shade');
+    const isFlip = effect === 'flip';
+    const isFade = effect === 'fade';
+    const isCover = effect === 'cover';
+    let frames;
+    let shadeFrames = null;
+    let easing = 'cubic-bezier(0.22, 0.72, 0.24, 1)';
+
+    if (isFlip) {
+      const startAngle = forward ? 0 : -100;
+      const endAngle = forward ? -100 : 0;
+      sheet.style.transform = `rotateY(${startAngle}deg)`;
+      frames = [
+        { transform: `rotateY(${startAngle}deg)` },
+        { transform: `rotateY(${(startAngle + endAngle) * 0.5}deg) translateZ(3px)`, offset: 0.5 },
+        { transform: `rotateY(${endAngle}deg)` },
+      ];
+      shadeFrames = forward
+        ? [{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0.72, offset: 0.86 }, { opacity: 0.65 }]
+        : [{ opacity: 0.65 }, { opacity: 0.35, offset: 0.45 }, { opacity: 0.1, offset: 0.8 }, { opacity: 0 }];
+      easing = 'cubic-bezier(0.36, 0.06, 0.2, 1)';
+    } else if (isFade) {
+      sheet.style.opacity = incoming ? '0' : '1';
+      frames = incoming
+        ? [{ opacity: 0, transform: 'scale(1.012)' }, { opacity: 1, transform: 'scale(1)' }]
+        : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.988)' }];
+      easing = 'cubic-bezier(0.4, 0, 0.2, 1)';
+    } else if (isCover) {
+      sheet.style.transform = incoming ? 'translateX(100%)' : 'translateX(0%)';
+      frames = incoming
+        ? [{ transform: 'translateX(100%)' }, { transform: 'translateX(0%)' }]
+        : [{ transform: 'translateX(0%)' }, { transform: 'translateX(100%)' }];
+      easing = 'cubic-bezier(0.24, 0.76, 0.26, 1)';
+    } else {
+      sheet.style.transform = forward ? 'translateX(100%)' : 'translateX(-100%)';
+      frames = [
+        { transform: forward ? 'translateX(100%)' : 'translateX(-100%)' },
+        { transform: 'translateX(0%)' },
+      ];
+      easing = 'cubic-bezier(0.24, 0.76, 0.26, 1)';
+    }
+
+    return new Promise((resolve) => {
+      const finish = () => {
+        if (token !== this.turnToken || !this.isOpen) {
+          resolve(false);
+          return;
+        }
+        if (incoming) this.showBaseTarget(target);
+        this.finishTurnVisual();
+        resolve(true);
+      };
+      try {
+        const animations = [sheet.animate(frames, { duration, easing, fill: 'forwards' })];
+        if (shadeEl && shadeFrames) {
+          animations.push(shadeEl.animate(shadeFrames, { duration, easing: 'linear', fill: 'forwards' }));
+        }
+        Promise.all(animations.map((animation) => animation.finished.catch(() => {}))).then(finish);
+      } catch {
+        finish();
+      }
+    });
+  }
+
+  setPage(index) {
+    if (!this.book || this.turning) return false;
+    const next = clamp(index, 0, this.pageTotal - 1);
+    if (next === this.pageIndex) return false;
+    const from = { chapterIndex: this.chapterIndex, pageIndex: this.pageIndex };
+    const target = { chapterIndex: this.chapterIndex, pageIndex: next, last: false };
+    return this.runPageTurn(from, target, next > this.pageIndex ? 'next' : 'prev');
   }
 
   nextPage() {
-    if (!this.book || !this.isOpen || this.sheet) return;
+    if (!this.book || !this.isOpen || this.sheet || this.turning) return;
     if (this.pageIndex < this.pageTotal - 1) {
       this.setPage(this.pageIndex + 1);
       return;
     }
     if (this.chapterIndex < this.book.chapters.length - 1) {
-      this.renderChapter(this.chapterIndex + 1, 0, { fade: true, emit: true });
+      this.runPageTurn(
+        { chapterIndex: this.chapterIndex, pageIndex: this.pageIndex },
+        { chapterIndex: this.chapterIndex + 1, pageIndex: 0, last: false },
+        'next',
+      );
       return;
     }
     this.completeBook();
   }
 
   prevPage() {
-    if (!this.book || !this.isOpen || this.sheet) return;
+    if (!this.book || !this.isOpen || this.sheet || this.turning) return;
     this.finished = false;
     if (this.pageIndex > 0) {
       this.setPage(this.pageIndex - 1);
       return;
     }
     if (this.chapterIndex > 0) {
-      const prevIndex = this.chapterIndex - 1;
-      this.renderChapter(prevIndex, Number.MAX_SAFE_INTEGER, { fade: true, emit: true });
+      this.runPageTurn(
+        { chapterIndex: this.chapterIndex, pageIndex: this.pageIndex },
+        { chapterIndex: this.chapterIndex - 1, pageIndex: 0, last: true },
+        'prev',
+      );
       return;
     }
-    this.snapBack();
+    this.snapBack(false);
     this.toast('已经是第一页了');
   }
 
@@ -555,6 +806,7 @@ export class Reader {
   restartBook() {
     if (!this.book) return;
     this.closeSheet(true);
+    this.cancelTurn();
     this.finished = false;
     this.renderChapter(0, 0, { fade: true, emit: true });
     this.showChrome();
@@ -564,6 +816,7 @@ export class Reader {
   jumpToChapter(index) {
     if (!this.book) return;
     this.closeSheet(true);
+    this.cancelTurn();
     this.renderChapter(index, 0, { fade: true, emit: true });
     this.showChrome();
     this.scheduleChromeHide(3000);
@@ -610,18 +863,17 @@ export class Reader {
   /* --------------------------------- 手势 / 拖动 -------------------------------- */
 
   onPointerDown(event) {
-    if (!this.isOpen || this.sheet || !this.book) return;
+    if (!this.isOpen || this.sheet || !this.book || this.turning) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (!this.metrics.stride) return;
     this.drag = {
       id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      x: event.clientX,
-      y: event.clientY,
       axis: null,
       baseOffset: -this.pageIndex * this.metrics.stride,
       width: this.metrics.width,
+      height: this.metrics.height,
       time: performance.now(),
     };
     try {
@@ -639,19 +891,18 @@ export class Reader {
     if (!d.axis) {
       if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
       d.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-      if (d.axis === 'x') {
+      // 只有平移特效在拖动时让长卷跟手；其它特效松手后播放完整动画
+      if (d.axis === 'x' && this.settings.pageEffect === 'slide' && !this.prefersReducedMotion()) {
         this.hideChrome();
         this.pagesEl.classList.add('is-dragging');
       }
     }
-    if (d.axis !== 'x') return;
+    if (d.axis !== 'x' || this.settings.pageEffect !== 'slide') return;
     let offset = d.baseOffset + dx;
     const atEnd = this.pageIndex >= this.pageTotal - 1;
     const atStart = this.pageIndex <= 0;
     if ((dx < 0 && atEnd) || (dx > 0 && atStart)) offset = d.baseOffset + dx * 0.24;
     this.pagesEl.style.transform = `translate3d(${offset}px, 0, 0)`;
-    d.x = event.clientX;
-    d.y = event.clientY;
   }
 
   onPointerUp(event) {
@@ -663,34 +914,53 @@ export class Reader {
     const dx = event.clientX - d.startX;
     const dy = event.clientY - d.startY;
     const distance = Math.hypot(dx, dy);
+    const elapsed = performance.now() - d.time;
+    const flick = elapsed < 260;
 
-    if (d.axis !== 'x') {
-      if (distance < 9) this.handleTap(d.startX, d.startY);
+    if (d.axis === 'x') {
+      const effect = this.prefersReducedMotion() ? 'none' : this.settings.pageEffect;
+      const threshold = Math.max(42, d.width * 0.16);
+      const reached = Math.abs(dx) >= threshold || (flick && Math.abs(dx) >= 26);
+      if (!reached) {
+        if (effect === 'slide') this.snapBack();
+        return;
+      }
+      if (effect === 'slide') {
+        // 长卷已经在跟手拖动：从当前位置直接滑向目标页；到章节 / 全书边界先复位底层
+        if (dx < 0) {
+          if (this.pageIndex < this.pageTotal - 1) this.nextPage();
+          else {
+            this.snapBack(false);
+            this.nextPage();
+          }
+        } else if (this.pageIndex > 0) {
+          this.prevPage();
+        } else {
+          this.snapBack(false);
+          this.prevPage();
+        }
+        return;
+      }
+      if (dx < 0) this.nextPage();
+      else this.prevPage();
       return;
     }
 
-    const threshold = Math.max(42, d.width * 0.16);
-    if (dx <= -threshold) {
-      if (this.pageIndex < this.pageTotal - 1) {
-        this.pageIndex += 1;
-        this.applyTransform(true);
-        this.finishTurn();
-      } else {
-        this.snapBack();
-        this.nextPage();
+    if (d.axis === 'y') {
+      if (distance < 9) {
+        this.handleTap(d.startX, d.startY);
+        return;
       }
-    } else if (dx >= threshold) {
-      if (this.pageIndex > 0) {
-        this.pageIndex -= 1;
-        this.applyTransform(true);
-        this.finishTurn();
-      } else {
-        this.snapBack();
-        this.prevPage();
-      }
-    } else {
-      this.snapBack();
+      if (!this.settings.verticalSwipe) return;
+      const vThreshold = Math.max(46, d.height * 0.12);
+      const reached = Math.abs(dy) >= vThreshold || (flick && Math.abs(dy) >= 32);
+      if (!reached) return;
+      if (dy < 0) this.nextPage();
+      else this.prevPage();
+      return;
     }
+
+    if (distance < 9) this.handleTap(d.startX, d.startY);
   }
 
   onPointerCancel(event) {
@@ -701,15 +971,30 @@ export class Reader {
     this.snapBack();
   }
 
-  finishTurn() {
-    this.updateChrome();
-    this.emitProgress(false);
+  /** 鼠标滚轮 / 触控板纵向滚动翻页（每次滚动只翻一页） */
+  onWheel(event) {
+    if (!this.isOpen || !this.book || this.sheet || this.turning) return;
+    if (!this.settings.wheelTurn) return;
+    if (event.ctrlKey) return; // 触控板捏合缩放交给浏览器处理
+    const absX = Math.abs(event.deltaX);
+    const absY = Math.abs(event.deltaY);
+    if (absY < 8 || absX > absY * 1.2) return;
+    event.preventDefault();
+    const now = performance.now();
+    if (now < this.wheelLockUntil) return;
+    this.wheelLockUntil = now + 180;
+    if (event.deltaY > 0) this.nextPage();
+    else this.prevPage();
   }
 
-  snapBack() {
+  snapBack(animate = true) {
     this.pagesEl.classList.remove('is-dragging');
-    void this.pagesEl.offsetWidth;
     const offset = -this.pageIndex * this.metrics.stride;
+    if (!animate) {
+      this.applyTransform(false);
+      return;
+    }
+    void this.pagesEl.offsetWidth;
     this.pagesEl.style.transform = `translate3d(${offset}px, 0, 0)`;
   }
 
@@ -740,10 +1025,15 @@ export class Reader {
       this.toggleBookmark();
       return;
     }
-    if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    const nextKeys = plain && ['ArrowRight', 'ArrowDown', 'PageDown', 'j', 'J'].includes(event.key);
+    const prevKeys = plain && ['ArrowLeft', 'ArrowUp', 'PageUp', 'k', 'K'].includes(event.key);
+    const spaceNext = plain && event.key === ' ' && !event.shiftKey;
+    const spacePrev = plain && event.key === ' ' && event.shiftKey;
+    if (nextKeys || spaceNext) {
       event.preventDefault();
       this.nextPage();
-    } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+    } else if (prevKeys || spacePrev) {
       event.preventDefault();
       this.prevPage();
     }
@@ -766,6 +1056,7 @@ export class Reader {
 
   reflowAtRatio(ratio) {
     if (!this.book) return;
+    this.cancelTurn();
     const chapter = this.book.chapters[this.chapterIndex];
     this.pagesEl.classList.remove('is-dragging', 'chapter-enter');
     this.pagesEl.innerHTML = chapter.html;
@@ -787,7 +1078,7 @@ export class Reader {
     if (needsReflow && this.book && this.isOpen) {
       this.reflowAtRatio(ratio);
     }
-    if (this.sheet === 'settings') this.renderSheet();
+    if (this.sheet === 'settings') this.renderSheet({ preserveScroll: true });
   }
 
   openSheet(kind) {
@@ -841,6 +1132,12 @@ export class Reader {
       this.applySetting('font', target.dataset.value);
     } else if (action === 'set-line-height') {
       this.applySetting('lineHeight', Number(target.dataset.value));
+    } else if (action === 'set-page-effect') {
+      this.applySetting('pageEffect', target.dataset.value);
+    } else if (action === 'toggle-vertical-swipe') {
+      this.applySetting('verticalSwipe', !this.settings.verticalSwipe);
+    } else if (action === 'toggle-wheel-turn') {
+      this.applySetting('wheelTurn', !this.settings.wheelTurn);
     } else if (action === 'tab-toc') {
       this.switchSheetTab('toc');
     } else if (action === 'tab-bookmarks') {
@@ -974,6 +1271,36 @@ export class Reader {
     const lineButtons = LINE_HEIGHT_OPTIONS.map(
       (l) => `<button type="button" class="${s.lineHeight === l.value ? 'is-active' : ''}" data-sheet-action="set-line-height" data-value="${l.value}" aria-pressed="${s.lineHeight === l.value}">${l.name}</button>`,
     ).join('');
+    const currentEffect = PAGE_EFFECTS.find((effect) => effect.id === s.pageEffect) || PAGE_EFFECTS[0];
+    const fxButtons = PAGE_EFFECTS.map(
+      (effect) => `
+        <button type="button" class="fx-option ${s.pageEffect === effect.id ? 'is-active' : ''}" data-sheet-action="set-page-effect" data-value="${effect.id}" aria-pressed="${s.pageEffect === effect.id}">
+          <span class="fx-preview fx-preview--${effect.id}" aria-hidden="true"><i></i><b></b></span>
+          <span class="fx-name">${effect.name}</span>
+        </button>`,
+    ).join('');
+    const toggles = [
+      {
+        action: 'toggle-vertical-swipe',
+        name: '上下滑动翻页',
+        desc: '上滑下一页 · 下滑上一页',
+        on: s.verticalSwipe,
+      },
+      {
+        action: 'toggle-wheel-turn',
+        name: '滚轮 / 触控板翻页',
+        desc: '桌面端滚动一格翻一页',
+        on: s.wheelTurn,
+      },
+    ]
+      .map(
+        (item) => `
+        <button type="button" class="toggle-row ${item.on ? 'is-on' : ''}" role="switch" aria-checked="${item.on}" data-sheet-action="${item.action}">
+          <span><strong>${item.name}</strong><small>${item.desc}</small></span>
+          <i class="switch" aria-hidden="true"><b></b></i>
+        </button>`,
+      )
+      .join('');
     return `
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-head">
@@ -1001,7 +1328,15 @@ export class Reader {
           <div class="setting-label"><strong>行距</strong></div>
           <div class="segmented">${lineButtons}</div>
         </div>
-        <p class="setting-tip">${icon('info', 14)}<span>调整后会自动重新分页，并尽量停留在你当前读到的位置。设置只保存在本机。</span></p>
+        <div class="setting-block">
+          <div class="setting-label"><strong>翻页效果</strong><small>${currentEffect.name} · 下次翻页生效</small></div>
+          <div class="fx-options" role="group" aria-label="翻页效果">${fxButtons}</div>
+        </div>
+        <div class="setting-block">
+          <div class="setting-label"><strong>翻页动作</strong><small>按你的习惯开关手势</small></div>
+          <div class="toggle-list">${toggles}</div>
+        </div>
+        <p class="setting-tip">${icon('info', 14)}<span>点按左右两侧、左右滑动、方向键 / 空格与 J / K 始终可用。调整字号等会自动重新分页并保留位置；设置只保存在本机。</span></p>
       </div>
     `;
   }

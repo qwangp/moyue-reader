@@ -1,5 +1,5 @@
 /* 墨阅 Service Worker：应用外壳预缓存 + 同源资源运行时缓存，支持离线阅读 */
-const VERSION = 'moyue-v4';
+const VERSION = 'moyue-v5';
 // 构建时由 vite.config.js 注入带哈希的 JS/CSS 与 PDF.js 解析资源，保证首次访问后即可离线使用
 const PRECACHE_ASSETS = [];
 const CORE = [

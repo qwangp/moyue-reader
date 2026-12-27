@@ -2232,7 +2232,8 @@ button:focus-visible,
   padding: calc(env(safe-area-inset-top, 0px) + 64px) clamp(22px, 7vw, 32px)
     calc(env(safe-area-inset-bottom, 0px) + 62px);
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: none;
+  overscroll-behavior: contain;
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
@@ -2278,6 +2279,71 @@ button:focus-visible,
 
 .reader-pages.chapter-enter {
   animation: chapterFade 0.32s ease both;
+}
+
+/* 翻页特效层：仿真翻页 / 覆盖 / 淡入淡出 / 跨章滑动 */
+.turn-layer {
+  position: absolute;
+  z-index: 8;
+  display: none;
+  pointer-events: none;
+  perspective: 2200px;
+  -webkit-perspective: 2200px;
+  perspective-origin: 50% 50%;
+}
+
+.turn-layer.is-active {
+  display: block;
+}
+
+.turn-sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--rd-bg);
+  transform-origin: left center;
+  perspective: 2200px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform, opacity;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.26);
+}
+
+.reader-pages.turn-pages {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  transition: none !important;
+  animation: none !important;
+  pointer-events: none;
+}
+
+.turn-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.turn-shade--flip {
+  opacity: 0;
+  background: linear-gradient(
+    to right,
+    rgba(18, 12, 6, 0.58) 0%,
+    rgba(18, 12, 6, 0.2) 24%,
+    rgba(255, 255, 255, 0) 52%,
+    rgba(255, 255, 255, 0.2) 100%
+  );
+}
+
+.turn-shade--edge {
+  opacity: 1;
+  background: linear-gradient(
+    to right,
+    rgba(15, 10, 5, 0.34) 0%,
+    rgba(15, 10, 5, 0.13) 9%,
+    rgba(15, 10, 5, 0) 24%
+  );
 }
 
 /* 章首页 */
@@ -3433,6 +3499,238 @@ button:focus-visible,
   margin-top: 1px;
 }
 
+/* 翻页效果选择 */
+.fx-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fx-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--rd-soft);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.fx-option:hover {
+  background: rgba(120, 100, 80, 0.07);
+}
+
+.fx-option.is-active {
+  color: var(--rd-accent);
+  background: rgba(169, 72, 45, 0.07);
+  border-color: rgba(169, 72, 45, 0.32);
+}
+
+.fx-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--rd-border);
+  border-radius: 8px;
+  background: var(--rd-bg);
+  overflow: hidden;
+  perspective: 90px;
+  -webkit-perspective: 90px;
+}
+
+.fx-preview i,
+.fx-preview b {
+  position: absolute;
+  top: 6px;
+  display: block;
+  width: 19px;
+  height: 26px;
+  border-radius: 2px;
+}
+
+.fx-preview i {
+  left: 18%;
+  border: 1px solid var(--rd-border);
+  background: var(--rd-card);
+  opacity: 0.85;
+}
+
+.fx-preview b {
+  left: 46%;
+  background: var(--rd-accent);
+  opacity: 0.84;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.16);
+}
+
+.fx-preview--slide i {
+  left: 15%;
+  opacity: 0.48;
+}
+
+.fx-preview--slide b {
+  left: 46%;
+  opacity: 0.9;
+}
+
+.fx-preview--flip i {
+  left: 22%;
+  opacity: 0.5;
+}
+
+.fx-preview--flip b {
+  left: 44%;
+  transform-origin: left center;
+  transform: rotateY(-50deg);
+  opacity: 0.94;
+}
+
+.fx-preview--cover i {
+  left: 20%;
+  opacity: 0.48;
+}
+
+.fx-preview--cover b {
+  left: 44%;
+  box-shadow: -4px 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+.fx-preview--fade i {
+  left: 29%;
+  opacity: 0.42;
+}
+
+.fx-preview--fade b {
+  left: 38%;
+  opacity: 0.5;
+}
+
+.fx-preview--none i {
+  display: none;
+}
+
+.fx-preview--none b {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.fx-name {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.fx-option.is-active .fx-name {
+  font-weight: 700;
+}
+
+.fx-option.is-active .fx-preview--flip b {
+  animation: fxFlipHint 2.6s ease-in-out infinite;
+}
+
+.fx-option.is-active .fx-preview--cover b {
+  animation: fxCoverHint 2s ease-in-out infinite;
+}
+
+.fx-option.is-active .fx-preview--slide b {
+  animation: fxSlideHint 1.8s ease-in-out infinite;
+}
+
+.fx-option.is-active .fx-preview--fade b {
+  animation: fxFadeHint 1.8s ease-in-out infinite;
+}
+
+/* 翻页动作开关 */
+.toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--rd-border);
+  border-radius: 12px;
+  background: var(--rd-card);
+  color: var(--rd-text);
+  text-align: left;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.toggle-row:hover {
+  border-color: rgba(169, 72, 45, 0.28);
+}
+
+.toggle-row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toggle-row strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--rd-strong);
+}
+
+.toggle-row small {
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--rd-muted);
+}
+
+.toggle-row.is-on {
+  border-color: rgba(169, 72, 45, 0.26);
+}
+
+.switch {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 99px;
+  background: rgba(120, 100, 80, 0.28);
+  transition: background 0.25s ease;
+}
+
+.switch b {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 0.26s var(--ease-out);
+}
+
+.toggle-row.is-on .switch {
+  background: var(--rd-accent);
+}
+
+.toggle-row.is-on .switch b {
+  transform: translateX(16px);
+}
+
 /* 读完 */
 .sheet-panel.is-finish {
   background: var(--rd-bg);
@@ -3620,6 +3918,48 @@ button:focus-visible,
   50% {
     transform: scale(0.94);
     opacity: 0.72;
+  }
+}
+
+@keyframes fxFlipHint {
+  0%,
+  100% {
+    transform: rotateY(-16deg);
+  }
+  50% {
+    transform: rotateY(-82deg);
+  }
+}
+
+@keyframes fxCoverHint {
+  0%,
+  100% {
+    transform: translateX(7px);
+  }
+  50% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes fxSlideHint {
+  0%,
+  100% {
+    transform: translateX(7px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateX(0);
+    opacity: 0.95;
+  }
+}
+
+@keyframes fxFadeHint {
+  0%,
+  100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.95;
   }
 }
 
