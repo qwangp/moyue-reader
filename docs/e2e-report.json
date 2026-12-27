@@ -1,8 +1,8 @@
 {
-  "ranAt": "2026-12-27T01:34:26.216Z",
-  "base": "http://127.0.0.1:4173/",
+  "ranAt": "2026-12-27T01:39:53.245Z",
+  "base": "https://qwangp.github.io/moyue-reader/",
   "pdf": "自控力.pdf",
-  "durationMs": 68322,
+  "durationMs": 82012,
   "total": 94,
   "passed": 94,
   "failed": 0,
@@ -354,7 +354,7 @@
       "detail": ""
     },
     {
-      "name": "导入总耗时在 30 秒内（实测 1.0 秒，含截图等待）",
+      "name": "导入总耗时在 30 秒内（实测 1.9 秒，含截图等待）",
       "ok": true,
       "detail": ""
     },
