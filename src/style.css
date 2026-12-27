@@ -2633,6 +2633,17 @@ button:focus-visible,
 }
 
 /* 顶部 / 底部阅读栏 */
+.reader-top,
+.reader-bottom {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.reader button {
+  touch-action: manipulation;
+}
+
 .reader-top {
   position: absolute;
   top: 0;
@@ -4158,6 +4169,27 @@ button:focus-visible,
   .result-main {
     padding-left: 22px;
     padding-right: 22px;
+  }
+}
+
+/* 触屏设备：加大阅读栏按钮触控面积，正文顶部同步让位 */
+@media (pointer: coarse) {
+  .reader .rd-icon-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .reader .rd-icon-btn--small {
+    width: 40px;
+    height: 40px;
+  }
+
+  .reader .reader-viewport {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 68px);
+  }
+
+  .reader .bookmark-del {
+    width: 46px;
   }
 }
 

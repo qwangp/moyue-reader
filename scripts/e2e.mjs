@@ -989,6 +989,156 @@ try {
   console.error(error);
 }
 
+/* ============================== 套件 E：真机触控容错与长按 ============================== */
+try {
+  section('E1 · 点按抖动不再被误判为滑动');
+  const ctxTouch = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'zh-CN' });
+  const page = await ctxTouch.newPage();
+  watch(page, 'Touch');
+  const cdp = await ctxTouch.newCDPSession(page);
+  const touchStart = (x, y) => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+  const touchMove = (x, y) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y, id: 1 }] });
+  const touchEnd = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const jitterTap = async (x, y, dx, dy, steps = 3) => {
+    await touchStart(x, y);
+    for (let i = 1; i <= steps; i += 1) {
+      await touchMove(x + (dx * i) / steps, y + (dy * i) / steps);
+      await sleep(page, 14);
+    }
+    await touchEnd();
+    await sleep(page, 460);
+  };
+  const touchSwipe = async (x1, y1, x2, y2, steps = 8, hold = 16) => {
+    await touchStart(x1, y1);
+    for (let i = 1; i <= steps; i += 1) {
+      await touchMove(x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps);
+      await sleep(page, hold);
+    }
+    await touchEnd();
+    await sleep(page, 900);
+  };
+  await page.goto(BASE, { waitUntil: 'load' });
+  await waitHome(page, 1);
+  await page.tap('.continue-card');
+  await page.waitForSelector('#reader.is-open', { timeout: 5000 });
+  await sleep(page, 700);
+  await waitChromeHidden(page);
+  const vp = await page.locator('.reader-viewport').boundingBox();
+  const cx = Math.round(vp.x + vp.width * 0.5);
+  const cy = Math.round(vp.y + vp.height * 0.5);
+
+  // 上下栏隐藏时直接点它原来的位置（右上书签 / 右下设置）：先呼出上下栏，不误翻页
+  const baseState = await readerState(page);
+  await jitterTap(Math.round(vp.x + vp.width * 0.86), Math.round(vp.y + 30), 4, 6);
+  let st = await readerState(page);
+  check('隐藏时点右上角书签位置：先呼出上下栏，不误翻页', st.chromeHidden === false && st.page === baseState.page, JSON.stringify({ chromeHidden: st.chromeHidden, page: st.page }));
+  await page.touchscreen.tap(cx, cy);
+  await sleep(page, 400);
+  await jitterTap(Math.round(vp.x + vp.width * 0.88), Math.round(vp.y + vp.height - 28), -4, -6);
+  st = await readerState(page);
+  check('隐藏时点右下角设置位置：先呼出上下栏且不翻页', st.chromeHidden === false && st.page === baseState.page, JSON.stringify({ chromeHidden: st.chromeHidden, page: st.page }));
+  await page.touchscreen.tap(cx, cy);
+  await sleep(page, 400);
+
+  // 手指点按常见的轻微位移：以前 6px 就被当成拖动、随后被当成失败滑动而“吃掉”
+  await jitterTap(cx, cy, 0, 12);
+  check('向下抖动 12px 的点按仍能呼出上下栏（不误翻页）', st.chromeHidden === false && st.page === baseState.page, `${JSON.stringify({ chromeHidden: st.chromeHidden, page: st.page })}`);
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-32-jitter-tap-chrome.png') });
+  await page.touchscreen.tap(cx, cy);
+  await sleep(page, 400);
+  check('普通点按可再收起上下栏', (await readerState(page)).chromeHidden === true);
+
+  await jitterTap(cx, cy, 10, 2);
+  st = await readerState(page);
+  check('横向抖动 10px 的点按也能呼出上下栏且不翻页', st.chromeHidden === false && st.page === baseState.page, JSON.stringify({ chromeHidden: st.chromeHidden, page: st.page }));
+  await page.touchscreen.tap(cx, cy);
+  await sleep(page, 400);
+
+  await jitterTap(cx, cy, 2, 26);
+  st = await readerState(page);
+  check('纵向漂移 26px 的快速轻触仍按点按处理', st.chromeHidden === false && st.page === baseState.page, JSON.stringify({ chromeHidden: st.chromeHidden, page: st.page }));
+
+  section('E2 · 抖动点按两侧翻页与长按呼出菜单');
+  await page.touchscreen.tap(cx, cy);
+  await sleep(page, 400);
+  const beforeJitterZone = (await readerState(page)).page;
+  await jitterTap(Math.round(vp.x + vp.width * 0.86), cy, 8, 6);
+  st = await readerState(page);
+  check('右侧区域带 8px 抖动的点按仍能翻到下一页', st.page === beforeJitterZone + 1 && st.chromeHidden === true, JSON.stringify({ before: beforeJitterZone, page: st.page, chromeHidden: st.chromeHidden }));
+  await jitterTap(Math.round(vp.x + vp.width * 0.14), cy, -6, 8);
+  st = await readerState(page);
+  check('左侧区域带抖动的点按仍能翻回上一页', st.page === beforeJitterZone, JSON.stringify({ page: st.page }));
+
+  await waitChromeHidden(page);
+  const beforeHold = await readerState(page);
+  await touchStart(cx, cy);
+  await sleep(page, 680);
+  await touchEnd();
+  await sleep(page, 460);
+  st = await readerState(page);
+  check('长按屏幕约半秒可直接呼出上下栏（点按抖动再大也有入口）', st.chromeHidden === false && st.page === beforeHold.page, JSON.stringify({ chromeHidden: st.chromeHidden, page: st.page }));
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-33-longpress-chrome.png') });
+
+  section('E3 · 触屏点按钮：书签 / 设置');
+  await page.waitForFunction(() => !document.querySelector('#reader').classList.contains('chrome-hidden'), null, { timeout: 3000 });
+  const bmBox = await page.locator('.rd-bookmark-btn').boundingBox();
+  await page.touchscreen.tap(bmBox.x + bmBox.width / 2, bmBox.y + bmBox.height / 2);
+  await sleep(page, 500);
+  check('长按呼出上下栏后可直接触摸点书签按钮添加书签', (await page.locator('.rd-bookmark-btn').getAttribute('aria-pressed')) === 'true' && (await page.locator('.reader-toast').innerText()) === '已添加书签', await page.locator('.reader-toast').innerText());
+  await sleep(page, 4300);
+  check('点过书签按钮后上下栏保持显示，不会在操作途中自动滑走', (await readerState(page)).chromeHidden === false);
+  await page.touchscreen.tap(bmBox.x + bmBox.width / 2, bmBox.y + bmBox.height / 2);
+  await sleep(page, 500);
+  check('再次触摸点按可移除当前页书签', (await page.locator('.rd-bookmark-btn').getAttribute('aria-pressed')) === 'false');
+  await ensureChrome(page);
+  const setBox = await page.locator('[data-reader-action="settings"]').boundingBox();
+  await page.touchscreen.tap(setBox.x + setBox.width / 2, setBox.y + setBox.height / 2);
+  await page.waitForSelector('.reader-sheet-layer.is-open', { timeout: 4000 });
+  await sleep(page, 450);
+  check('触摸点设置按钮可打开阅读设置面板', await page.locator('.sheet-panel.is-settings').count() === 1 && (await page.locator('.sheet-panel h2').innerText()) === '阅读设置');
+  await page.screenshot({ path: path.join(SHOTS, 'e2e-34-touch-settings.png') });
+  const closeBox = await page.locator('.sheet-head [data-sheet-action="close-sheet"]').boundingBox();
+  await page.touchscreen.tap(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2);
+  await page.waitForSelector('.reader-sheet-layer', { state: 'hidden', timeout: 4000 });
+  await sleep(page, 350);
+
+  section('E4 · 加大触控面积与触摸滑动回归');
+  const sizes = await page.evaluate(() => {
+    const rect = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    };
+    return {
+      coarse: window.matchMedia('(pointer: coarse)').matches,
+      bookmark: rect('.rd-bookmark-btn'),
+      toc: rect('[data-reader-action="toc"]'),
+      settings: rect('[data-reader-action="settings"]'),
+      viewportTouchAction: getComputedStyle(document.querySelector('.reader-viewport')).touchAction,
+      buttonTouchAction: getComputedStyle(document.querySelector('.rd-bookmark-btn')).touchAction,
+    };
+  });
+  check('触屏下阅读栏按钮触控面积不小于 40px，按钮禁用了双击缩放延迟', sizes.bookmark.w >= 40 && sizes.bookmark.h >= 40 && sizes.toc.w >= 40 && sizes.settings.w >= 40 && sizes.settings.h >= 40 && sizes.buttonTouchAction === 'manipulation' && sizes.viewportTouchAction === 'none', JSON.stringify(sizes));
+
+  await waitChromeHidden(page);
+  const beforeVertical = (await readerState(page)).page;
+  await touchSwipe(cx, Math.round(vp.y + vp.height * 0.72), cx + 14, Math.round(vp.y + vp.height * 0.3));
+  check('带轻微斜向偏移的真实上滑仍能翻到下一页', (await readerState(page)).page === beforeVertical + 1, `${beforeVertical} -> ${(await readerState(page)).page}`);
+  await touchSwipe(cx, Math.round(vp.y + vp.height * 0.3), cx - 10, Math.round(vp.y + vp.height * 0.72));
+  check('真实下滑仍能翻回上一页', (await readerState(page)).page === beforeVertical, `${(await readerState(page)).page}`);
+  await touchSwipe(Math.round(vp.x + vp.width * 0.76), cy, Math.round(vp.x + vp.width * 0.28), cy + 8);
+  check('真实左滑仍能翻到下一页', (await readerState(page)).page === beforeVertical + 1, `${(await readerState(page)).page}`);
+  const beforeShortDrag = (await readerState(page)).page;
+  await touchSwipe(Math.round(vp.x + vp.width * 0.5), cy, Math.round(vp.x + vp.width * 0.5), cy - 58, 5, 85);
+  check('未达翻页阈值的慢速短距离竖拖不会误翻页', (await readerState(page)).page === beforeShortDrag, `${(await readerState(page)).page}`);
+
+  await ctxTouch.close();
+} catch (error) {
+  check('套件 E 执行未抛异常', false, error.stack || error.message);
+  console.error(error);
+}
+
 await browser.close();
 
 /* --------------------------------- 汇总报告 -------------------------------- */

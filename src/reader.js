@@ -29,6 +29,12 @@ export const PAGE_EFFECTS = [
 ];
 export const PAGE_EFFECT_DURATION = { slide: 340, flip: 580, cover: 460, fade: 400, none: 0 };
 
+// 手机触控点按时手指难免有轻微位移：锁定拖拽前的容差（px），以及长按呼出菜单的时长
+export const TAP_SLOP = 16;
+const TAP_DRIFT = 30;
+const TAP_DRIFT_MS = 420;
+const LONG_PRESS_MS = 520;
+
 export const DEFAULT_READER_SETTINGS = {
   fontSize: 19,
   lineHeight: 1.85,
@@ -105,6 +111,7 @@ export class Reader {
     this.turnToken = 0;
     this.turnFinishTimer = null;
     this.wheelLockUntil = 0;
+    this.longPressTimer = null;
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onResize = this.onResize.bind(this);
     this.build();
@@ -157,6 +164,8 @@ export class Reader {
     this.sheetPanel = this.root.querySelector('.sheet-panel');
     this.toastEl = this.root.querySelector('.reader-toast');
     this.bookmarkBtn = this.root.querySelector('.rd-bookmark-btn');
+    this.topEl = this.root.querySelector('.reader-top');
+    this.bottomEl = this.root.querySelector('.reader-bottom');
   }
 
   bind() {
@@ -182,6 +191,11 @@ export class Reader {
       const sheetAction = event.target.closest('[data-sheet-action]');
       if (sheetAction) this.handleSheetAction(sheetAction);
     });
+
+    // 手指一落到上下栏就取消自动隐藏计时：避免按钮在点击前一瞬滑走，点按穿透到正文变成翻页
+    for (const bar of [this.topEl, this.bottomEl]) {
+      bar?.addEventListener('pointerdown', () => clearTimeout(this.chromeTimer));
+    }
 
     this.viewport.addEventListener('pointerdown', (event) => this.onPointerDown(event));
     this.viewport.addEventListener('pointermove', (event) => this.onPointerMove(event));
@@ -483,7 +497,6 @@ export class Reader {
     const ratio = Math.round(clamp((this.pageIndex + 0.5) / Math.max(1, this.pageTotal), 0.0001, 0.9999) * 100000) / 100000;
     this.bookmarks.push({ id, chapterIndex: this.chapterIndex, ratio, createdAt: new Date().toISOString() });
     this.syncBookmarks('已添加书签', true);
-    if (!this.chromeHidden) this.scheduleChromeHide(3400);
   }
 
   addBookmarkForCurrentPage() {
@@ -549,6 +562,7 @@ export class Reader {
 
   /** 取消正在进行的翻页动画（关闭阅读器、跳章、重排时调用） */
   cancelTurn() {
+    this.clearLongPress();
     this.turnToken = (this.turnToken || 0) + 1;
     clearTimeout(this.turnFinishTimer);
     this.turnFinishTimer = null;
@@ -839,7 +853,7 @@ export class Reader {
   toggleChrome() {
     if (this.chromeHidden) {
       this.showChrome();
-      this.scheduleChromeHide(4200);
+      this.scheduleChromeHide(6500);
     } else {
       this.hideChrome();
     }
@@ -862,11 +876,17 @@ export class Reader {
 
   /* --------------------------------- 手势 / 拖动 -------------------------------- */
 
+  clearLongPress() {
+    clearTimeout(this.longPressTimer);
+    this.longPressTimer = null;
+  }
+
   onPointerDown(event) {
     if (!this.isOpen || this.sheet || !this.book || this.turning) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     if (!this.metrics.stride) return;
-    this.drag = {
+    this.clearLongPress();
+    const press = {
       id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -876,6 +896,21 @@ export class Reader {
       height: this.metrics.height,
       time: performance.now(),
     };
+    this.drag = press;
+    // 长按不放：直接呼出上下栏。即使某些手机点按抖动很大，也有可靠的入口进设置 / 加书签
+    this.longPressTimer = window.setTimeout(() => {
+      if (this.drag !== press || press.axis || !this.isOpen || this.sheet || !this.book) return;
+      this.drag = null;
+      this.pagesEl.classList.remove('is-dragging');
+      this.suppressClickUntil = performance.now() + 420;
+      this.showChrome();
+      this.scheduleChromeHide(6500);
+      try {
+        navigator.vibrate?.(8);
+      } catch {
+        /* 部分浏览器不支持振动 */
+      }
+    }, LONG_PRESS_MS);
     try {
       this.viewport.setPointerCapture(event.pointerId);
     } catch {
@@ -889,7 +924,9 @@ export class Reader {
     const dx = event.clientX - d.startX;
     const dy = event.clientY - d.startY;
     if (!d.axis) {
-      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      // 位移还在点按容差内：先不判定方向，避免手指轻微一动就把点按吃掉
+      if (Math.hypot(dx, dy) <= TAP_SLOP) return;
+      this.clearLongPress();
       d.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
       // 只有平移特效在拖动时让长卷跟手；其它特效松手后播放完整动画
       if (d.axis === 'x' && this.settings.pageEffect === 'slide' && !this.prefersReducedMotion()) {
@@ -908,6 +945,7 @@ export class Reader {
   onPointerUp(event) {
     const d = this.drag;
     if (!d || event.pointerId !== d.id) return;
+    this.clearLongPress();
     this.drag = null;
     this.suppressClickUntil = performance.now() + 200;
     this.pagesEl.classList.remove('is-dragging');
@@ -916,6 +954,14 @@ export class Reader {
     const distance = Math.hypot(dx, dy);
     const elapsed = performance.now() - d.time;
     const flick = elapsed < 260;
+
+    // 未移动、仍在容差内，或快速轻触只带了一点漂移 → 都按点按处理
+    const tapLike = !d.axis || distance <= TAP_SLOP || (elapsed < TAP_DRIFT_MS && distance <= TAP_DRIFT);
+    if (tapLike) {
+      this.snapBack(false);
+      this.handleTap(d.startX, d.startY);
+      return;
+    }
 
     if (d.axis === 'x') {
       const effect = this.prefersReducedMotion() ? 'none' : this.settings.pageEffect;
@@ -947,25 +993,19 @@ export class Reader {
     }
 
     if (d.axis === 'y') {
-      if (distance < 9) {
-        this.handleTap(d.startX, d.startY);
-        return;
-      }
       if (!this.settings.verticalSwipe) return;
       const vThreshold = Math.max(46, d.height * 0.12);
       const reached = Math.abs(dy) >= vThreshold || (flick && Math.abs(dy) >= 32);
       if (!reached) return;
       if (dy < 0) this.nextPage();
       else this.prevPage();
-      return;
     }
-
-    if (distance < 9) this.handleTap(d.startX, d.startY);
   }
 
   onPointerCancel(event) {
     const d = this.drag;
     if (!d || event.pointerId !== d.id) return;
+    this.clearLongPress();
     this.drag = null;
     this.pagesEl.classList.remove('is-dragging');
     this.snapBack();
@@ -1001,6 +1041,13 @@ export class Reader {
   handleTap(clientX, clientY) {
     const rect = this.viewport.getBoundingClientRect();
     if (!rect.width) return;
+    // 上下栏隐藏时，点在顶部 / 底部工具条原来的位置：先把上下栏请出来，不误翻页
+    // （很多人会直接去点右上角书签或右下角设置的位置，以前这里会被当成点右侧翻页）
+    if (this.chromeHidden && (clientY - rect.top < 74 || rect.bottom - clientY < 68)) {
+      this.showChrome();
+      this.scheduleChromeHide(6500);
+      return;
+    }
     const ratioX = (clientX - rect.left) / rect.width;
     if (ratioX < 0.3) this.prevPage();
     else if (ratioX > 0.7) this.nextPage();
@@ -1112,7 +1159,7 @@ export class Reader {
     }, 300);
     if (!silent && this.isOpen) {
       this.showChrome();
-      this.scheduleChromeHide(4200);
+      this.scheduleChromeHide(5200);
     }
   }
 
