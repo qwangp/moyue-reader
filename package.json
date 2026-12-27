@@ -1,0 +1,24 @@
+{
+  "name": "moyue-reader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "墨阅 - 把 PDF 自动排成手机电子书的离线阅读应用",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node scripts/e2e.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
+    "build:demo": "node scripts/build-demo.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
+    "check:parser": "node scripts/check-parser.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0",
+    "playwright": "^1.49.0"
+  }
+}

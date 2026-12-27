@@ -1,0 +1,482 @@
+{
+  "ranAt": "2026-12-27T01:34:26.216Z",
+  "base": "http://127.0.0.1:4173/",
+  "pdf": "自控力.pdf",
+  "durationMs": 68322,
+  "total": 94,
+  "passed": 94,
+  "failed": 0,
+  "pageErrors": [],
+  "checks": [
+    {
+      "name": "示例书由《自控力》生成：书名/作者正确",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "示例书共 12 章（导言 + 10 章 + 鸣谢）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "已剥离 PDF 夹带的页脚推广水印",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "保留 62 处深入剖析/意志力实验/本章总结提示框",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "正文段落 787 段、146,338 字、约 348 分钟",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "章扉页的重复标题未被误判成提示框",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "所有章节 HTML 标签闭合完整",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首次打开书架为空时自动写入示例书",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "继续阅读卡片展示《自控力》与“新书”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "书籍卡片有“示例”标记、完整封面且不遮挡书名",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "打开后进入导言第 1 页并显示章节名",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "首屏正文完整排入第一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "初始显示全书进度为 <1%",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "数秒后上下栏自动隐藏，进入沉浸阅读",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点击右侧区域 → 翻到第 2 页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "翻页后仍保持沉浸模式",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "向左滑动 → 翻到第 3 页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "向右滑动 → 回到第 2 页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "短距离拖动不误翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "键盘 → 键同样可以翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "目录列出 12 章并高亮当前章",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点击目录第 3 项 → 跳到第 02 章第 1 页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "第 02 章正文直接开始，开头没有重复标题卡片",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "进度百分比按章节字数折算并上升",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "进度已写入 IndexedDB",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点击右上角书签图标可为当前页添加书签",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "添加书签后出现“已添加书签”提示",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "翻到未加书签的下一页，书签图标自动恢复未选中",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "返回已加书签的页面，书签图标重新高亮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "导航面板提供“目录 / 书签”两个标签并显示数量",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "书签标签列出刚添加的书签、所在章节与“当前页”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "从目录跳到导言，用于验证书签跳转",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点击书签可跳回原章节与对应页，并保持书签高亮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "同一本书可保存多个书签",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "多书签时按位置排列，仅当前页书签标为“当前页”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "在书签列表中删除当前页书签：列表与 IndexedDB 同步减少为 1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "面板内操作不会弹出提示遮住列表",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭面板后当前页书签已移除，图标不再高亮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "回到仍保留书签的那一页，图标恢复高亮（准备测试重排）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "设置面板默认：19px / 宋体 / 纸白 / 标准行距",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点击 A+ 后字号变为 20px 并自动重新分页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重新分页后仍停留在第 02 章（位置比例保持）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重新分页后章节索引不乱跳",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "字号重排后书签仍保留并映射到当前页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换黑体后正文改为无衬线字体",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换紧凑行距后仍正常分页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换夜墨主题后立即生效（面板同步变色）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭面板后回到正文，夜墨主题持续生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "返回书架后继续阅读卡片更新为第 02 章进度",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新页面后书架仍只有 1 本示例书（不重复写入）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后进度仍在：继续阅读 / 第 02 章",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后打开自动回到上次章节与页码",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后设置仍在：夜墨 / 黑体 / 20px / 紧凑",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "设置写入 localStorage",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新页面后书签仍保存在 IndexedDB",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后书签面板仍显示原书签（夜墨主题下）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重排 + 刷新后点击书签仍能定位到第 02 章",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "删除最后一个书签后显示空状态与“为当前页添加书签”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "空状态按钮可直接把当前页加入书签",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "可再次清空书签并回到空状态",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "键盘快捷键 B 可添加并再次按下移除当前页书签",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Service Worker 已接管并预缓存应用外壳",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "断网后重新加载，书架仍可打开",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "断网状态下仍能打开书并翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "导入时展示处理中界面与进度步骤",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "真实 PDF 导入成功：书名《自控力》+ 真实封面",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "生成结果：12 章 / 14.6 万字 / 约 348 分钟",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "结果页展示拆章方式、保留提示框数与封面目录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "导入完成后书架数量变为 2 本",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "导入总耗时在 30 秒内（实测 1.0 秒，含截图等待）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "“开始阅读”直接打开刚生成的书，从导言第 1 页开始",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "阅读器正文已使用重新排版后的 HTML",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "返回书架后共有 2 张书卡，最新导入的排在第一位",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "继续阅读卡片展示新导入的书且显示导言进度",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "更多菜单列出继续阅读 / 从头开始 / 删除",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "删除前弹出二次确认并说明原 PDF 不受影响",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择“先留着”不会删除书籍",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "确认删除后只剩示例书，IndexedDB 同步为 1 本",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "删除后出现轻提示，并回到示例书的继续阅读",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "删除最后一本书后显示空书架与恢复示例入口",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "“恢复示例书”可重新找回《自控力》",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "目录最后一项跳到“鸣谢”章",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "连续翻到全书最后会自动弹出“读完”卡片（5 次）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "读完卡片展示书名、章节数与预计阅读时长",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "读完状态写入进度（finished=true, 100%）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "回到书架显示“再读一遍 / 已读完 / 100%”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "已读完的书再次打开会从头开始，可重新阅读",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重新打开后进度重置为未读完",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择非 PDF 文件会给出清晰错误与重试入口",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭错误提示后书库保持原样（仍 1 本）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "桌面端以 430px 手机画框居中展示，并带旁注",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "桌面画框内阅读器正常分页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "360px 窄屏首页无横向溢出",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "360px 窄屏阅读器正常分页",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

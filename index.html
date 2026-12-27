@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>墨阅 · 把 PDF 读成一本书</title>
+    <meta name="description" content="导入一份 PDF，自动识别章节、重排正文与提示框，生成适合手机阅读、会记住进度的电子书。全程本地处理，文件不上传。" />
+    <meta name="theme-color" content="#F4EEE2" />
+    <meta name="color-scheme" content="light" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="墨阅" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="app">
+      <aside class="desk-note" aria-hidden="true">
+        <span class="desk-eyebrow">MOYUE · 墨阅</span>
+        <p class="desk-quote">一本书，<br />从一份 PDF<br />开始。</p>
+        <p class="desk-desc">把 PDF 拖进来也行。自动拆章、重排正文、生成封面，像原生电子书一样在手机上翻页。添加到主屏幕后，断网也能继续读。</p>
+        <span class="desk-hint">手机预览更接近真实效果</span>
+      </aside>
+
+      <div class="app-frame" id="appFrame">
+        <main id="home" class="home">
+          <div class="home-loading"><span class="seal" aria-hidden="true">阅</span><span>正在打开书房…</span></div>
+        </main>
+        <div id="reader" class="reader" hidden aria-hidden="true"></div>
+        <div id="overlayRoot"></div>
+        <div id="homeToast" class="home-toast" role="status" aria-live="polite"></div>
+        <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" hidden />
+      </div>
+    </div>
+    <noscript>墨阅需要启用 JavaScript 才能把 PDF 排成电子书。</noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
