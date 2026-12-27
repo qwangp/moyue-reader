@@ -7,7 +7,7 @@ import path from 'node:path';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { buildBook, cleanLineText } from '../src/parser.js';
 
-const pdfPath = process.argv[2] || 'C:/Users/qwang/Desktop/自控力.pdf';
+const pdfPath = process.argv[2] || process.env.TEST_PDF || '自控力.pdf';
 const data = new Uint8Array(fs.readFileSync(pdfPath));
 const pdf = await pdfjs.getDocument({
   data,

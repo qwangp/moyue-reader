@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const BASE = process.env.APP_URL || 'http://127.0.0.1:4173/';
-const PDF = process.env.TEST_PDF || 'C:/Users/qwang/Desktop/自控力.pdf';
+const PDF = process.env.TEST_PDF || path.resolve('自控力.pdf');
 const SHOTS = path.resolve('scripts/shots');
 const DEBUG = path.resolve('scripts/debug');
 fs.mkdirSync(SHOTS, { recursive: true });

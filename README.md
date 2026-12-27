@@ -35,7 +35,7 @@
 
 ## 用《自控力》实测的结果
 
-测试文件：`自控力.pdf`（155 页，约 1.3 MB，PDF 1.6；本地测试时通过 `TEST_PDF` 传入路径）。
+测试文件：`自控力.pdf`（155 页，约 1.3 MB，PDF 1.6；测试时通过环境变量 `TEST_PDF` 传入本机路径，仓库不包含原 PDF）。
 
 | 指标 | 结果 |
 | --- | --- |
@@ -166,7 +166,7 @@ npm run test:e2e
 - 覆盖：示例数据完整性、首次写入示例、点按 / 滑动 / 短拖 / 键盘翻页、自动隐藏、目录跳转、书签增删改查 / 跳转 / 重排映射 / 空状态 / 刷新持久化 / `B` 快捷键、阅读设置与重排、刷新续读、断网重载、真实导入《自控力》、删除与取消、空书架与恢复示例、翻到结尾 / 读完状态、非 PDF 报错、桌面与窄屏布局。
 - 结果写入 `scripts/debug/e2e-report.json`；仓库中归档的线上/最终验收报告见 [`docs/e2e-report.json`](docs/e2e-report.json)。
 - 只需验证排版结果时，可运行 `npm run check:parser`，会在 `scripts/debug/` 输出 `book.json` / `book.txt` 便于人工抽检。
-- `TEST_PDF` 默认读取本机桌面上的《自控力》PDF，可改成任意文字版 PDF 路径：`TEST_PDF=/path/to/book.pdf npm run test:e2e`。
+- `TEST_PDF` 指定文字版 PDF 路径（默认项目根目录的 `自控力.pdf`）：`TEST_PDF=/path/to/book.pdf npm run test:e2e`；`npm run build:demo` 与 `npm run check:parser` 同样读取 `TEST_PDF`。
 
 其他脚本：
 
