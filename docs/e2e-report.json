@@ -1,10 +1,10 @@
 {
-  "ranAt": "2026-12-27T01:39:53.245Z",
+  "ranAt": "2026-12-27T02:06:40.829Z",
   "base": "https://qwangp.github.io/moyue-reader/",
   "pdf": "自控力.pdf",
-  "durationMs": 82012,
-  "total": 94,
-  "passed": 94,
+  "durationMs": 138073,
+  "total": 143,
+  "passed": 143,
   "failed": 0,
   "pageErrors": [],
   "checks": [
@@ -475,6 +475,251 @@
     },
     {
       "name": "360px 窄屏阅读器正常分页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "设置面板提供 5 种翻页效果与 2 个翻页动作开关",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "默认选中“平移”，上下滑动与滚轮翻页默认开启",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择“仿真翻页”后选项高亮并写入设置",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真翻页（前进）：动画中生成旋转纸页并正在播放",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真翻页（前进）：落到下一页并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真翻页（后退）：上一页从左侧翻回（动画层激活）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真翻页（后退）：回到上一页并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择“覆盖”生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "覆盖（前进）：新页作为覆盖层滑入",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "覆盖（前进）：落页正确且无残留动画层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "覆盖（后退）：旧页向右滑走露出上一页（动画层激活）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "覆盖（后退）：回到上一页并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择“淡入淡出”生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "淡入淡出（前进）：旧页淡出、新页显露（动画层激活）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "淡入淡出（前进）：落页正确并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "淡入淡出（后退）：上一页淡入覆盖（动画层激活）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "淡入淡出（后退）：回到上一页并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择“无动画”生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "无动画：翻页立即完成，不产生动画层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "无动画：点击左侧立即回上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "选择“平移”生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "平移：使用横向长卷跟手滑动过渡，不创建覆盖层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "平移：向左滑回上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "向上滑动 → 翻到下一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "向下滑动 → 回到上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭“上下滑动翻页”后上滑不翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击开关可重新开启上下滑动",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重新开启后上滑恢复翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "滚轮向下 → 翻到下一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "滚轮向上 → 回到上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "关闭“滚轮翻页”后滚动不翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "再次点击开关可重新开启滚轮翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "J 键 → 下一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "K 键 → 上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "方向键 ↓ / ↑ 也能翻页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "空格 → 下一页，Shift + 空格 → 上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切回“仿真翻页”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真翻页模式下向左滑动同样触发 3D 翻页动画",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "滑动触发仿真翻页后落到下一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真翻页模式下向右滑动触发反向翻页动画",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "向右滑动后回到上一页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "跳到最后一章“鸣谢”",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "在章首页向前翻：上一章末页以 3D 翻回动画进入",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "跨章后退：落在第 10 章最后一页并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "在章末页向后翻：当前页以 3D 翻走进入下一章",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "跨章前进：落在“鸣谢”第 1 页并清理翻页层",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "翻页效果与动作开关写入设置",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后仍选中“仿真翻页”，滚轮关闭、上下滑动开启",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "刷新后翻页继续使用已保存的仿真翻页特效",
       "ok": true,
       "detail": ""
     }
